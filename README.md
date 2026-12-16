@@ -1,6 +1,19 @@
 # Job Tracker API
 
-A small REST API for tracking job applications, built as a Rust learning project.
+![Desk illustration](static/desk.svg)
+
+A small web app and REST API for tracking job applications, built as a Rust learning project with AI assistance.
+
+## Screenshots
+Taken from the running app, with made-up sample data.
+
+![Applications list](docs/desktop.png)
+
+| Empty state | Mobile |
+|---|---|
+| ![Empty state](docs/empty.png) | <img src="docs/mobile.png" width="260" alt="Mobile view"> |
+
+Open http://localhost:3000 after starting the server.
 
 **Stack:** Rust, Axum, Tokio, SQLx, PostgreSQL
 
