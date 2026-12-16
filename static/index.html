@@ -1,0 +1,52 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Job Tracker</title>
+<style>
+@font-face{font-family:B;src:url(/font.woff2);font-weight:200 800}
+:root{--ink:#17332b;--paper:#f6f4ea;--card:#fffdf7;--sun:#f2b33d;--line:#cfd6c8}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.5 B,sans-serif}
+::selection{background:var(--sun)}:focus-visible{outline:3px solid #d0552f;outline-offset:2px}
+main{max-width:1040px;margin:auto;padding:40px 20px;display:grid;grid-template-columns:300px 1fr;gap:48px;align-items:start}
+header{grid-column:1/-1;border-bottom:2px solid var(--ink);padding-bottom:20px}
+h1{font-size:clamp(2.4rem,6vw,4rem);line-height:1;letter-spacing:-.03em;margin:0 0 8px}header p{margin:0}
+form{background:var(--ink);color:var(--paper);padding:24px;border-radius:14px;display:grid;gap:14px}
+h2{margin:0;font-size:1.3rem}label{display:grid;gap:4px;font-weight:600}
+input,select,button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:9px 12px;min-width:0}
+button{cursor:pointer;font-weight:700}button:hover{filter:brightness(.95)}button:disabled{opacity:.5}
+form button{background:var(--sun);border:0}
+nav{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}nav button{border-radius:99px;background:none;font-variant-numeric:tabular-nums}
+nav button[aria-pressed=true]{background:var(--ink);color:var(--paper)}
+ul{list-style:none;margin:0;padding:0}li{display:grid;grid-template-columns:1fr auto auto;gap:12px;align-items:center;padding:14px 0;border-bottom:1px solid var(--line)}
+li div{overflow-wrap:anywhere}li strong{display:block;font-size:1.2rem}
+select[data-s=interview]{background:#ffe4a8}select[data-s=offer]{background:#c4e6d2}select[data-s=rejected]{background:#f5d3ca}
+.del{background:none;border:0;text-decoration:underline}
+#empty{text-align:center;padding:24px}#empty img{width:min(320px,100%)}#msg{color:#a3341a;font-weight:600}
+@media(max-width:760px){main{grid-template-columns:1fr;gap:28px}li{grid-template-columns:1fr auto}li div{grid-column:1/-1}.del{justify-self:end}}
+</style>
+<main>
+<header><h1>Job Tracker</h1><p>Every application, and where it stands.</p></header>
+<form id="add"><h2>Log an application</h2>
+<label>Company<input name="company" required></label><label>Role<input name="role" required></label><button>Add application</button></form>
+<section aria-label="Applications"><nav id="filters" aria-label="Filter by status"></nav><p id="msg" role="alert"></p><ul id="list"></ul>
+<div id="empty" hidden><img src="/desk.svg" alt=""><p id="hint"></p></div></section>
+</main>
+<script>
+const S=['applied','interview','offer','rejected'],$=id=>document.getElementById(id);let rows=[],filter='all';
+const cap=s=>s[0].toUpperCase()+s.slice(1),el=(t,p={})=>Object.assign(document.createElement(t),p);
+async function api(url,method='GET',body){
+ const r=await fetch(url,{method,headers:{'content-type':'application/json'},body:body&&JSON.stringify(body)});
+ if(!r.ok)throw Error((await r.json().catch(()=>({}))).error||'Request failed');
+ return r.status==204?null:r.json()}
+async function run(task){$('msg').textContent='';try{if(task)await task();rows=await api('/applications')}catch(e){$('msg').textContent=e.message+'. Please try again.'}draw()}
+function draw(){
+ $('filters').replaceChildren(...['all',...S].map(s=>{const b=el('button',{textContent:`${cap(s)} ${rows.filter(r=>s=='all'||r.status==s).length}`,onclick:()=>{filter=s;draw()}});b.setAttribute('aria-pressed',s==filter);return b}));
+ const shown=rows.filter(r=>filter=='all'||r.status==filter).reverse();
+ $('list').replaceChildren(...shown.map(r=>{
+  const li=el('li'),d=el('div'),sel=el('select',{ariaLabel:'Status for '+r.company});
+  d.append(el('strong',{textContent:r.company}),r.role);
+  sel.append(...S.map(s=>new Option(cap(s),s)));sel.value=sel.dataset.s=r.status;
+  sel.onchange=()=>run(()=>api('/applications/'+r.id,'PUT',{...r,status:sel.value}));
+  const del=el('button',{className:'del',textContent:'Delete',onclick:()=>{if(del.textContent=='Delete')del.textContent='Confirm delete';else run(()=>api('/applications/'+r.id,'DELETE'))}});
+  li.append(d,sel,del);return li}));
+ $('empty').hidden=shown.length>0;$('hint').textContent=rows.length?'Nothing with this status yet.':'No applications yet. Log your first one.'}
+$('add').onsubmit=e=>{e.preventDefault();const f=e.target;run(async()=>{await api('/applications','POST',Object.fromEntries(new FormData(f)));f.reset()})};
+run();
+</script></html>

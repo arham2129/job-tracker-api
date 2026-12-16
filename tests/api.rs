@@ -62,3 +62,11 @@ async fn rejects_invalid_input() {
     let bad = r#"{"company":"Acme","role":"Dev","status":"ghosted"}"#;
     assert_eq!(send(&app, "POST", "/applications", bad).await.0, 400);
 }
+
+#[tokio::test]
+async fn serves_the_web_page() {
+    let app = setup().await;
+    let (status, body) = send(&app, "GET", "/", "").await;
+    assert_eq!(status, 200);
+    assert!(body.contains("Job Tracker"));
+}
