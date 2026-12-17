@@ -40,5 +40,7 @@ impl NewApplication {
 
 #[derive(Deserialize)]
 pub struct Filter {
+    pub after_id: Option<i64>,
+    pub limit: Option<i64>,
     pub status: Option<String>,
 }

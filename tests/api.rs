@@ -70,3 +70,38 @@ async fn serves_the_web_page() {
     assert_eq!(status, 200);
     assert!(body.contains("Job Tracker"));
 }
+
+#[tokio::test]
+async fn pages_are_bounded_and_filter_before_limiting() {
+    let app = setup().await;
+    for query in ["limit=0", "limit=101", "after_id=-1", "limit=abc"] {
+        let uri = format!("/applications?{query}");
+        assert_eq!(send(&app, "GET", &uri, "").await.0, 400);
+    }
+
+    let mut ids = Vec::new();
+    for status in ["offer", "rejected", "offer", "offer"] {
+        let input = serde_json::json!({"company":"Page test","role":"Dev","status":status});
+        let (code, body) = send(&app, "POST", "/applications", &input.to_string()).await;
+        assert_eq!(code, 201);
+        ids.push(
+            serde_json::from_str::<serde_json::Value>(&body).unwrap()["id"]
+                .as_i64()
+                .unwrap(),
+        );
+    }
+    let mut after = ids[0] - 1;
+    for expected in [ids[0], ids[2], ids[3]] {
+        let uri = format!("/applications?status=offer&limit=1&after_id={after}");
+        let (code, body) = send(&app, "GET", &uri, "").await;
+        assert_eq!(code, 200);
+        let rows: Vec<serde_json::Value> = serde_json::from_str(&body).unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0]["id"], expected);
+        after = expected;
+    }
+    for id in ids {
+        let uri = format!("/applications/{id}");
+        assert_eq!(send(&app, "DELETE", &uri, "").await.0, 204);
+    }
+}

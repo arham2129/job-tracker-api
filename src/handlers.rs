@@ -30,10 +30,22 @@ pub async fn list(
     State(pool): State<PgPool>,
     Query(filter): Query<Filter>,
 ) -> Result<Json<Vec<Application>>, ApiError> {
+    let limit = filter.limit.unwrap_or(50);
+    let after_id = filter.after_id.unwrap_or(0);
+    if !(1..=100).contains(&limit) {
+        return Err(ApiError::Invalid("limit must be between 1 and 100"));
+    }
+    if after_id < 0 {
+        return Err(ApiError::Invalid("after_id must be nonnegative"));
+    }
     let rows = sqlx::query_as(
-        "SELECT * FROM applications WHERE ($1::text IS NULL OR status = $1) ORDER BY id",
+        "SELECT * FROM applications
+         WHERE id > $1 AND ($2::text IS NULL OR status = $2)
+         ORDER BY id LIMIT $3",
     )
+    .bind(after_id)
     .bind(filter.status)
+    .bind(limit)
     .fetch_all(&pool)
     .await?;
     Ok(Json(rows))
