@@ -35,7 +35,38 @@ async function api(url,method='GET',body){
  const r=await fetch(url,{method,headers:{'content-type':'application/json'},body:body&&JSON.stringify(body)});
  if(!r.ok)throw Error((await r.json().catch(()=>({}))).error||'Request failed');
  return r.status==204?null:r.json()}
-async function run(task){$('msg').textContent='';try{if(task)await task();rows=await api('/applications')}catch(e){$('msg').textContent=e.message+'. Please try again.'}draw()}
+// Keep the existing newest-first view and complete filter counts.
+let refresh=0;
+async function loadApplications(version){
+ const result=[], limit=100;
+ let after=0;
+ while(true){
+  const page=await api('/applications?limit='+limit+'&after_id='+after);
+  if(version!==refresh)return;
+  if(page.length){
+   const next=page[page.length-1].id;
+   if(!Number.isSafeInteger(next)||next<=after)throw Error('Invalid application page cursor');
+   after=next;
+  }
+  result.push(...page);
+  if(page.length<limit)return result;
+ }
+}
+async function run(task){
+ $('msg').textContent='';
+ let version;
+ try{
+  if(task)await task();
+  version=++refresh;
+  const updated=await loadApplications(version);
+  if(version!==refresh)return;
+  rows=updated;
+ }catch(e){
+  if(version!==undefined&&version!==refresh)return;
+  $('msg').textContent=e.message+'. Please try again.';
+ }
+ draw();
+}
 function draw(){
  $('filters').replaceChildren(...['all',...S].map(s=>{const b=el('button',{textContent:`${cap(s)} ${rows.filter(r=>s=='all'||r.status==s).length}`,onclick:()=>{filter=s;draw()}});b.setAttribute('aria-pressed',s==filter);return b}));
  const shown=rows.filter(r=>filter=='all'||r.status==filter).reverse();
