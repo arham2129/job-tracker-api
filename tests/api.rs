@@ -45,10 +45,11 @@ async fn create_read_update_delete() {
         .await
         .1
         .contains("interview"));
-    assert!(send(&app, "GET", "/applications?status=interview", "")
-        .await
-        .1
-        .contains("Acme"));
+    let page = format!(
+        "/applications?status=interview&after_id={}",
+        created["id"].as_i64().unwrap() - 1
+    );
+    assert!(send(&app, "GET", &page, "").await.1.contains("Acme"));
     assert_eq!(send(&app, "DELETE", &uri, "").await.0, 204);
     assert_eq!(send(&app, "GET", &uri, "").await.0, 404);
     assert_eq!(send(&app, "DELETE", &uri, "").await.0, 404);
@@ -104,4 +105,54 @@ async fn pages_are_bounded_and_filter_before_limiting() {
         let uri = format!("/applications/{id}");
         assert_eq!(send(&app, "DELETE", &uri, "").await.0, 204);
     }
+}
+
+#[tokio::test]
+async fn default_page_continues_after_the_last_returned_id() {
+    let app = setup().await;
+    let mut ids = Vec::new();
+    for _ in 0..51 {
+        let (code, body) = send(
+            &app,
+            "POST",
+            "/applications",
+            r#"{"company":"Boundary","role":"Dev","status":"applied"}"#,
+        )
+        .await;
+        assert_eq!(code, 201);
+        ids.push(
+            serde_json::from_str::<serde_json::Value>(&body).unwrap()["id"]
+                .as_i64()
+                .unwrap(),
+        );
+    }
+    let mut cursor = ids[0] - 1;
+    let mut found = Vec::new();
+    while cursor < ids[50] {
+        let uri = format!("/applications?status=applied&after_id={cursor}");
+        let (code, body) = send(&app, "GET", &uri, "").await;
+        assert_eq!(code, 200);
+        let rows: Vec<serde_json::Value> = serde_json::from_str(&body).unwrap();
+        if found.is_empty() {
+            assert_eq!(rows.len(), 50);
+        }
+        assert!(!rows.is_empty() && rows.len() <= 50);
+        for row in rows {
+            let id = row["id"].as_i64().unwrap();
+            assert!(id > cursor);
+            if ids.contains(&id) {
+                found.push(id);
+            }
+            cursor = id;
+        }
+    }
+    for id in &ids {
+        assert_eq!(
+            send(&app, "DELETE", &format!("/applications/{id}"), "")
+                .await
+                .0,
+            204
+        );
+    }
+    assert_eq!(found, ids);
 }
